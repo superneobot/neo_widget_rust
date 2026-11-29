@@ -311,6 +311,7 @@ pub const ID_W_FONT_SIZE: usize = 207;
 pub const ID_W_RADIO_PLAY: usize = 208;
 pub const ID_W_RADIO_BASE: usize = 210;
 pub const ID_W_LOCK_MOVE: usize = 209;
+pub const ID_W_CLEAR_RAM: usize = 211;
 
 pub const TIMER_TICK: UINT_PTR = 1;
 pub const TIMER_SAVE: UINT_PTR = 2;
@@ -517,6 +518,12 @@ pub const FF_DONTCARE: DWORD = 0;
 #[link(name = "kernel32")]
 extern "system" {
     pub fn GetModuleHandleW(lpModuleName: *const u16) -> HINSTANCE;
+    pub fn OpenProcess(
+        dwDesiredAccess: u32,
+        bInheritHandle: i32,
+        dwProcessId: u32,
+    ) -> isize;
+    pub fn CloseHandle(hObject: isize) -> i32;
     pub fn GetSystemTimes(
         lpIdleTime: *mut FILETIME,
         lpKernelTime: *mut FILETIME,
@@ -540,6 +547,37 @@ extern "system" {
     pub fn GetTickCount64() -> u64;
     pub fn GetModuleFileNameW(hModule: HINSTANCE, lpFilename: *mut u16, nSize: DWORD) -> DWORD;
     pub fn SetThreadExecutionState(esFlags: u32) -> u32;
+}
+
+#[link(name = "psapi")]
+extern "system" {
+    pub fn EmptyWorkingSet(hProcess: isize) -> i32;
+    pub fn SetProcessWorkingSetSizeEx(
+        hProcess: isize,
+        dwMinimumWorkingSetSize: usize,
+        dwMaximumWorkingSetSize: usize,
+        flags: u32,
+    ) -> i32;
+    pub fn EnumProcesses(
+        lpidProcess: *mut u32,
+        cb: u32,
+        lpcbNeeded: *mut u32,
+    ) -> i32;
+}
+
+#[link(name = "ntdll")]
+extern "system" {
+    pub fn RtlAdjustPrivilege(
+        privilege: u32,
+        enable: i32,
+        current_thread: i32,
+        enabled: *mut i8,
+    ) -> i32;
+    pub fn NtSetSystemInformation(
+        system_information_class: u32,
+        system_information: *mut std::ffi::c_void,
+        system_information_length: u32,
+    ) -> i32;
 }
 
 #[repr(C)]

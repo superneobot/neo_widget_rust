@@ -1207,6 +1207,20 @@ unsafe fn show_widget_menu(hwnd: HWND) {
     AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
     AppendMenuW(menu, MF_STRING, ID_W_BRIGHTER, w("Ярче (+5%)").as_ptr());
     AppendMenuW(menu, MF_STRING, ID_W_DARKER, w("Темнее (−5%)").as_ptr());
+    if cfg.r#type == "system" {
+        AppendMenuW(
+            menu,
+            MF_SEPARATOR,
+            0,
+            ptr::null(),
+        );
+        AppendMenuW(
+            menu,
+            MF_STRING,
+            ID_W_CLEAR_RAM,
+            w("Высвободить общую оперативную память").as_ptr(),
+        );
+    }
     AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
     AppendMenuW(
         menu,
@@ -1357,6 +1371,11 @@ unsafe fn widget_command(hwnd: HWND, cmd: usize) {
             let wcfg = &mut (*a).widgets[i].cfg;
             wcfg.lock_move = !wcfg.lock_move;
             schedule_save();
+        }
+        ID_W_CLEAR_RAM => {
+            if crate::sysinfo::release_ram() {
+                InvalidateRect(hwnd, ptr::null(), 0);
+            }
         }
         ID_W_CLOSE => remove_widget(hwnd),
         _ => {}

@@ -27,6 +27,7 @@ On the first launch, NeoWidget creates a starter layout containing a clock, CPU 
 ### Controls
 
 - Right-click a widget to open its menu.
+- The CPU and memory widget menu includes "Release system RAM".
 - Left-click and drag a widget to move it.
 - Widgets stay within the monitor work area.
 - A widget snaps to screen edges and to neighboring widgets with a 10 px gap.

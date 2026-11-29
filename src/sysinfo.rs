@@ -1,7 +1,8 @@
 //! Метрики ЦП/ОЗУ через WinAPI, GPU через PDH и DXGI; без фоновых потоков.
 use crate::win::{
-    GetDiskFreeSpaceExW, GetLogicalDrives, GetSystemTimes, GlobalMemoryStatusEx, FILETIME,
-    MEMORYSTATUSEX,
+    CloseHandle, EmptyWorkingSet, EnumProcesses, GetDiskFreeSpaceExW, GetLogicalDrives,
+    GetSystemTimes, GlobalMemoryStatusEx, NtSetSystemInformation, OpenProcess,
+    RtlAdjustPrivilege, SetProcessWorkingSetSizeEx, FILETIME, MEMORYSTATUSEX,
 };
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -226,6 +227,62 @@ pub fn ram() -> (u64, u64) {
         RAM_USED.load(Ordering::Relaxed),
         RAM_TOTAL.load(Ordering::Relaxed),
     )
+}
+
+pub fn release_ram() -> bool {
+    unsafe {
+        let mut privilege_enabled = 0i8;
+        let _ = RtlAdjustPrivilege(13, 1, 0, &mut privilege_enabled);
+
+        let mut trim_working_sets: u32 = 1;
+        let working_sets_trimmed = NtSetSystemInformation(
+            80,
+            (&mut trim_working_sets as *mut u32).cast(),
+            4,
+        ) == 0;
+
+        let mut purge_standby_list: u32 = 4;
+        let standby_purged = NtSetSystemInformation(
+            80,
+            (&mut purge_standby_list as *mut u32).cast(),
+            4,
+        ) == 0;
+
+        let mut process_ids = [0u32; 4096];
+        let mut bytes_needed = 0u32;
+        if EnumProcesses(
+            process_ids.as_mut_ptr(),
+            (process_ids.len() * std::mem::size_of::<u32>()) as u32,
+            &mut bytes_needed,
+        ) == 0
+        {
+            return false;
+        }
+
+        let count = (bytes_needed as usize / std::mem::size_of::<u32>())
+            .min(process_ids.len());
+        let mut cleared = 0usize;
+        for &process_id in &process_ids[..count] {
+            if process_id == 0 {
+                continue;
+            }
+            let process = OpenProcess(0x0100 | 0x0400, 0, process_id);
+            if process != 0 {
+                let trimmed = SetProcessWorkingSetSizeEx(
+                    process,
+                    usize::MAX,
+                    usize::MAX,
+                    0,
+                ) != 0
+                    || EmptyWorkingSet(process) != 0;
+                if trimmed {
+                    cleared += 1;
+                }
+                CloseHandle(process);
+            }
+        }
+        standby_purged || working_sets_trimmed || cleared > 0
+    }
 }
 
 static GPU_UTILIZATION: AtomicU32 = AtomicU32::new(0);
